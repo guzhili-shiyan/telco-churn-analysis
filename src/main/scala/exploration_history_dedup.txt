@@ -1,0 +1,122 @@
+val data = Seq(
+  ("Tom", 80),
+  ("Mike", 90),
+  ("Rose", 70),
+  ("Jack", 60)
+)
+val df = data.toDF("name", "score")
+df.show()
+import org.apache.spark.sql.functions.sum
+df.agg(sum("score").as("总分数")).show()
+import org.apache.spark.sql.functions.avg
+df.agg(avg("score").as("平均分")).show()
+df.agg(
+  sum("score").as("总分"),
+  avg("score").as("平均分")
+).show()
+val df = spark.read.option("header", "true").option("inferSchema", "true").csv("hdfs:///user/root/telco/WA_Fn-UseC_-Telco-Customer-Churn.csv")
+df.printSchema()
+s
+import org.apache.hadoop.fs.{FileSystem, Path}
+val fs = FileSystem.get(spark.sparkContext.hadoopConfiguration)
+val path = new Path("/user/root/telco/WA_Fn-UseC_-Telco-Customer-Churn.csv")
+println(fs.exists(path))
+val df = spark.read
+  .option("header", "true")
+  .option("inferSchema", "true")
+  .csv("file:///root/WA_Fn-UseC_-Telco-Customer-Churn.csv")
+:quit
+val df = spark.read.option("header", "true").option("inferSchema", "true").csv("file:///root/WA_Fn-UseC_-Telco-Customer-Churn.csv")
+import org.apache.spark.sql.functions._
+val dfClean = df.withColumn("TotalCharges",
+  when($"TotalCharges" === "" || $"TotalCharges".isNull, lit(0))
+    .otherwise($"TotalCharges".cast("double"))
+val dfReady = dfClean.withColumn("churn_flag", when($"Churn" === "Yes", 1).otherwise(0))
+dfReady.printSchema()
+dfReady.select("TotalCharges", "Churn", "churn_flag").show(5)
+dfReady.count()
+dfReady.groupBy("gender").count().show()
+dfReady.groupBy("SeniorCitizen")
+  .agg(count("*").as("用户数"),
+       round(count("*") / 7043 * 100, 2).as("占比(%)"))
+  .show(
+  .show()
+val dfClean = df.withColumn("TotalCharges", when($"TotalCharges" === "" || $"TotalCharges".isNull, lit(0)).otherwise($"TotalCharges".cast("double")))
+dfReady.count()  
+dfReady.groupBy("Contract")
+dfReady.groupBy("PaymentMethod").count().show()
+dfReady.withColumn("tenure_group",
+    when($"tenure" <= 12, "0-12个月")
+    .when($"tenure" <= 24, "13-24个月")
+    .when($"tenure" <= 48, "25-48个月")
+    .otherwise("49-72个月"))
+  .groupBy("tenure_group")
+  .agg(count("*").as("用户数"))
+  .orderBy("tenure_group")
+val overallChurn = dfReady.agg(avg("churn_flag")).first().getDouble(0)
+println(s"整体流失率: ${overallChurn * 100}%")
+  .agg(avg("churn_flag").as("流失率"), count("*").as("用户数"))
+  .orderBy(desc("流失率"))
+dfReady.groupBy("StreamingTV")
+  .agg(avg("churn_flag").as("流失率"))
+dfReady.groupBy("OnlineBackup")
+dfReady.withColumn("消费区间",
+    when($"MonthlyCharges" <= 30, "0-30")
+    .when($"MonthlyCharges" <= 60, "30-60")
+    .when($"MonthlyCharges" <= 90, "60-90")
+    .otherwise("90+"))
+  .groupBy("消费区间")
+  .orderBy("消费区间")
+dfReady.groupBy("PaymentMethod")
+dfReady.groupBy("Churn")
+  .agg(avg("MonthlyCharges").as("月均消费均值"),
+       expr("percentile_approx(MonthlyCharges, 0.5)").as("月费中位数"),
+       avg("TotalCharges").as("总消费均值"))
+  .agg(avg("TotalCharges").as("平均总消费"),
+       max("TotalCharges").as("最高总消费"),
+       min("TotalCharges").as("最低总消费"))
+val threshold = dfReady.stat.approxQuantile("MonthlyCharges", Array(0.8), 0.01)(0)
+println(s"月消费80分位数: $threshold")
+val highValue = dfReady.filter($"MonthlyCharges" >= threshold)
+highValue.groupBy("Churn").count().show()
+highValue.groupBy("Contract", "Churn").count().show()
+dfReady.groupBy("Churn").agg(avg("tenure").as("平均在网时长")).show()
+dfReady.groupBy("InternetService")
+  .agg(avg("MonthlyCharges").as("平均月费"),
+       avg("churn_flag").as("流失率"))
+val services = Seq("OnlineSecurity", "OnlineBackup", "DeviceProtection", "TechSupport", "StreamingTV", "StreamingMovies")
+for (service <- services) {
+  println(s"--- $service ---")
+  dfReady.groupBy(service).agg(avg("churn_flag").as("流失率")).show()
+}
+val dfWithFlags = services.foldLeft(dfReady) { (df, service) =>
+  df.withColumn(s"${service}_flag", when(col(service) === "Yes", 1).otherwise(0))
+val dfServiceCount = dfWithFlags.select(
+  (services.map(s => col(s + "_flag"))).reduce(_ + _).as("service_count"),
+  $"churn_flag"
+dfServiceCount.groupBy("service_count")
+  .orderBy("service_count")
+val withCombo = dfReady.withColumn("security_support",
+  when(col("OnlineSecurity") === "Yes" && col("TechSupport") === "Yes", "两者都开")
+  .when(col("OnlineSecurity") === "No" && col("TechSupport") === "No", "两者都未开")
+  .otherwise("仅开其一"))
+withCombo.groupBy("security_support")
+  .orderBy("流失率")
+dfReady.groupBy("StreamingTV").agg(avg("churn_flag").as("流失率")).show()
+dfReady.groupBy("Contract").agg(avg("churn_flag").as("流失率"), count("*").as("用户数")).orderBy(desc("流失率")) .show()
+dfReady.groupBy("Contract").agg(count("*").as("用户数"), round(count("*") / 7043 * 100, 2).as("占比(%)")) .show()
+dfReady.withColumn("tenure_group",when($"tenure" <= 12, "0-12个月").when($"tenure" <= 24, "13-24个月").when($"tenure" <= 48, "25-48个月").otherwise("49-72个月").groupBy("tenure_group") .agg(count("*").as("用户数")).orderBy("tenure_group").show()
+dfReady.groupBy("SeniorCitizen").agg(count("*").as("用户数"), round(count("*") / 7043 * 100, 2).as("占比(%)")) .show()
+dfReady.groupBy("OnlineBackup").agg(avg("churn_flag").as("流失率")).show()
+dfReady.withColumn("消费区间", when($"MonthlyCharges" <= 30, "0-30").when($"MonthlyCharges" <= 60, "30-60").when($"MonthlyCharges" <= 90, "60-90").otherwise("90+")).groupBy("消费区间").agg(avg("churn_flag").as("流失率"), count("*").as("用户数")).orderBy("消费区间").show()
+dfReady.groupBy("PaymentMethod") .agg(avg("churn_flag").as("流失率")).orderBy(desc("流失率")).show()
+dfReady.withColumn("tenure_group", when($"tenure" <= 12, "0-12个月").when($"tenure" <= 24, "13-24个月").when($"tenure" <= 48, "25-48个月").otherwise("49-72个月")).groupBy("tenure_group").agg(avg("churn_flag").as("流失率"), count("*").as("用户数")).orderBy("tenure_group").show()
+dfReady.groupBy("SeniorCitizen").agg(avg("churn_flag").as("流失率")).show()
+dfReady.groupBy("Churn").agg(avg("MonthlyCharges").as("月均消费均值"), avg("TotalCharges").as("总消费均值")).show()
+dfReady.groupBy("Contract").agg(avg("TotalCharges").as("平均总消费"), max("TotalCharges").as("最高总消费"), min("TotalCharges").as("最低总消费")).show()
+dfReady.groupBy("OnlineSecurity").agg(avg("churn_flag").as("流失率")).show()
+dfReady.groupBy("DeviceProtection").agg(avg("churn_flag").as("流失率")).show()
+dfReady.groupBy("TechSupport").agg(avg("churn_flag").as("流失率")).show()
+dfReady.groupBy("StreamingMovies").agg(avg("churn_flag").as("流失率")).show()
+dfReady.select((when($"OnlineSecurity" === "Yes", 1).otherwise(0) + when($"OnlineBackup" === "Yes", 1).otherwise(0) + when($"DeviceProtection" === "Yes", 1).otherwise(0) + when($"TechSupport" === "Yes", 1).otherwise(0) + when($"StreamingTV" === "Yes", 1).otherwise(0) + when($"StreamingMovies" === "Yes", 1).otherwise(0)).as("service_count"), $"churn_flag").groupBy("service_count").agg(avg("churn_flag").as("流失率"), count("*").as("用户数")).orderBy("service_count").show()
+dfReady.withColumn("security_support", when($"OnlineSecurity" === "Yes" && $"TechSupport" === "Yes", "两者都开").when($"OnlineSecurity" === "No" && $"TechSupport" === "No", "两者都未开").otherwise("仅开其一")).groupBy("security_support").agg(avg("churn_flag").as("流失率"), count("*").as("用户数")).orderBy("流失率").show()
